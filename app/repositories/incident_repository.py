@@ -54,8 +54,8 @@ class MariaDBIncidentRepository(IIncidentRepository):
         """
         conn = self._db.get_connection()
         cursor = conn.cursor()
-        query = f"SELECT * FROM incidents WHERE id = {entity_id}"
-        cursor.execute(query)
+        query = "SELECT * FROM incidents WHERE id = ?"
+        cursor.execute(query, (entity_id,))
         row = cursor.fetchone()
         conn.close()
 
@@ -87,6 +87,7 @@ class MariaDBIncidentRepository(IIncidentRepository):
     ) -> List[Incident]:
         """
         Search and filter incidents by substring match, severity, status, and creator.
+        Uses ? parameterized queries to prevent SQL injection.
         
         :param search_term: Substring to search across title and description
         :param severity: Severity level string (e.g. LOW, MEDIUM, HIGH, CRITICAL)
@@ -95,18 +96,24 @@ class MariaDBIncidentRepository(IIncidentRepository):
         :return: Filtered list of Incident entities sorted with most recent first
         """
         conditions = []
+        params = []
         
         if search_term and search_term.strip():
-            conditions.append(f"(title LIKE '%{search_term}%' OR description LIKE '%{search_term}%')")
+            conditions.append("(title LIKE ? OR description LIKE ?)")
+            term = f"%{search_term.strip()}%"
+            params.extend([term, term])
 
         if severity and severity.strip() and severity.upper() != "ALL":
-            conditions.append(f"severity = '{severity.upper()}'")
+            conditions.append("severity = ?")
+            params.append(severity.upper().strip())
 
         if status and status.strip() and status.upper() != "ALL":
-            conditions.append(f"status = '{status}'")
+            conditions.append("status = ?")
+            params.append(status.strip())
 
         if created_by and created_by.strip():
-            conditions.append(f"created_by = '{created_by}'")
+            conditions.append("created_by = ?")
+            params.append(created_by.strip())
 
         query = "SELECT * FROM incidents"
         if conditions:
@@ -116,7 +123,7 @@ class MariaDBIncidentRepository(IIncidentRepository):
 
         conn = self._db.get_connection()
         cursor = conn.cursor()
-        cursor.execute(query)
+        cursor.execute(query, tuple(params))
         rows = cursor.fetchall()
         conn.close()
 
@@ -124,7 +131,7 @@ class MariaDBIncidentRepository(IIncidentRepository):
 
     def save(self, entity: Incident) -> Incident:
         """
-        Save a new or existing Incident entity to the database.
+        Save a new or existing Incident entity to the database using ? parameterization.
         
         :param entity: Incident entity
         :return: Incident entity with ID assigned
@@ -132,36 +139,46 @@ class MariaDBIncidentRepository(IIncidentRepository):
         conn = self._db.get_connection()
         cursor = conn.cursor()
 
-        # Handle null values for optional fields safely in string format
-        source_url_val = f"'{entity.source_url}'" if entity.source_url else "NULL"
-        source_title_val = f"'{entity.source_title}'" if entity.source_title else "NULL"
-        attachment_val = f"'{entity.attachment_filename}'" if entity.attachment_filename else "NULL"
-        assigned_to_val = f"'{entity.assigned_to}'" if entity.assigned_to else "NULL"
         status_val = entity.status or "New"
-
-        # Replace single quotes inside values simply if needed or directly interpolate
-        title_val = entity.title.replace("'", "''") if entity.title else ""
-        desc_val = entity.description.replace("'", "''") if entity.description else ""
 
         if entity.id is None:
             query = (
-                f"INSERT INTO incidents (title, description, severity, created_by, "
-                f"source_url, source_title, attachment_filename, status, assigned_to) VALUES ("
-                f"'{title_val}', '{desc_val}', '{entity.severity}', '{entity.created_by}', "
-                f"{source_url_val}, {source_title_val}, {attachment_val}, '{status_val}', {assigned_to_val})"
+                "INSERT INTO incidents (title, description, severity, created_by, "
+                "source_url, source_title, attachment_filename, status, assigned_to) VALUES ("
+                "?, ?, ?, ?, ?, ?, ?, ?, ?)"
             )
-            cursor.execute(query)
+            cursor.execute(query, (
+                entity.title,
+                entity.description,
+                entity.severity,
+                entity.created_by,
+                entity.source_url,
+                entity.source_title,
+                entity.attachment_filename,
+                status_val,
+                entity.assigned_to
+            ))
             conn.commit()
             entity.id = cursor.lastrowid
         else:
             query = (
-                f"UPDATE incidents SET title = '{title_val}', description = '{desc_val}', "
-                f"severity = '{entity.severity}', source_url = {source_url_val}, "
-                f"source_title = {source_title_val}, attachment_filename = {attachment_val}, "
-                f"status = '{status_val}', assigned_to = {assigned_to_val} "
-                f"WHERE id = {entity.id}"
+                "UPDATE incidents SET title = ?, description = ?, "
+                "severity = ?, source_url = ?, "
+                "source_title = ?, attachment_filename = ?, "
+                "status = ?, assigned_to = ? "
+                "WHERE id = ?"
             )
-            cursor.execute(query)
+            cursor.execute(query, (
+                entity.title,
+                entity.description,
+                entity.severity,
+                entity.source_url,
+                entity.source_title,
+                entity.attachment_filename,
+                status_val,
+                entity.assigned_to,
+                entity.id
+            ))
             conn.commit()
 
         conn.close()
@@ -169,15 +186,15 @@ class MariaDBIncidentRepository(IIncidentRepository):
 
     def delete(self, entity_id: int) -> bool:
         """
-        Delete an incident by ID.
+        Delete an incident by ID using ? parameterization.
         
         :param entity_id: Incident primary key
         :return: True if deleted, False otherwise
         """
         conn = self._db.get_connection()
         cursor = conn.cursor()
-        query = f"DELETE FROM incidents WHERE id = {entity_id}"
-        cursor.execute(query)
+        query = "DELETE FROM incidents WHERE id = ?"
+        cursor.execute(query, (entity_id,))
         conn.commit()
         deleted = cursor.rowcount > 0
         conn.close()

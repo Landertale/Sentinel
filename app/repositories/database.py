@@ -9,6 +9,22 @@ import pymysql
 import pymysql.cursors
 
 
+class QMarkDictCursor(pymysql.cursors.DictCursor):
+    """
+    Cursor that supports standard DB-API '?' parameter placeholders
+    by translating them to '%s' for PyMySQL execution.
+    """
+    def execute(self, query, args=None):
+        if query and "?" in query:
+            query = query.replace("?", "%s")
+        return super().execute(query, args)
+
+    def executemany(self, query, args):
+        if query and "?" in query:
+            query = query.replace("?", "%s")
+        return super().executemany(query, args)
+
+
 class DatabaseConnection:
     """
     Manages database connections (MariaDB) and table lifecycle.
@@ -42,7 +58,7 @@ class DatabaseConnection:
     def get_connection(self) -> pymysql.Connection:
         """
         Create and return an active database connection.
-        Returns pymysql.Connection with DictCursor for dictionary-like column access.
+        Returns pymysql.Connection with QMarkDictCursor for '?' parameterized queries.
         
         :return: Connection object (PyMySQL)
         """
@@ -52,7 +68,7 @@ class DatabaseConnection:
             user=self._user,
             password=self._password,
             database=self._database,
-            cursorclass=pymysql.cursors.DictCursor,
+            cursorclass=QMarkDictCursor,
             autocommit=False
         )
 

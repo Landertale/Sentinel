@@ -42,15 +42,15 @@ class MariaDBCommentRepository(ICommentRepository):
 
     def get_by_id(self, entity_id: int) -> Optional[Comment]:
         """
-        Retrieve comment by ID.
+        Retrieve comment by ID using ? parameterization.
         
         :param entity_id: Comment primary key
         :return: Comment domain instance or None
         """
         conn = self._db.get_connection()
         cursor = conn.cursor()
-        query = f"SELECT * FROM comments WHERE id = {entity_id}"
-        cursor.execute(query)
+        query = "SELECT * FROM comments WHERE id = ?"
+        cursor.execute(query, (entity_id,))
         row = cursor.fetchone()
         conn.close()
 
@@ -74,15 +74,15 @@ class MariaDBCommentRepository(ICommentRepository):
 
     def get_by_incident_id(self, incident_id: int) -> List[Comment]:
         """
-        Retrieve all comments for a specific incident.
+        Retrieve all comments for a specific incident using ? parameterization.
         
         :param incident_id: Incident identifier
         :return: List of Comment instances ordered by creation date ascending
         """
         conn = self._db.get_connection()
         cursor = conn.cursor()
-        query = f"SELECT * FROM comments WHERE incident_id = {incident_id} ORDER BY created_at ASC"
-        cursor.execute(query)
+        query = "SELECT * FROM comments WHERE incident_id = ? ORDER BY created_at ASC"
+        cursor.execute(query, (incident_id,))
         rows = cursor.fetchall()
         conn.close()
 
@@ -90,9 +90,7 @@ class MariaDBCommentRepository(ICommentRepository):
 
     def save(self, entity: Comment) -> Comment:
         """
-        Save a new comment record to the database.
-        
-        NOTE (R19 Shortcut): Content is not stripped of tags or sanitized.
+        Save a new comment record to the database using ? parameterization.
         
         :param entity: Comment entity to persist
         :return: Comment entity with generated ID
@@ -100,22 +98,14 @@ class MariaDBCommentRepository(ICommentRepository):
         conn = self._db.get_connection()
         cursor = conn.cursor()
 
-        content_escaped = entity.content.replace("'", "''")
-
         if entity.id is None:
-            query = (
-                f"INSERT INTO comments (incident_id, user_id, username, content) VALUES ("
-                f"{entity.incident_id}, {entity.user_id}, '{entity.username}', '{content_escaped}')"
-            )
-            cursor.execute(query)
+            query = "INSERT INTO comments (incident_id, user_id, username, content) VALUES (?, ?, ?, ?)"
+            cursor.execute(query, (entity.incident_id, entity.user_id, entity.username, entity.content))
             conn.commit()
             entity.id = cursor.lastrowid
         else:
-            query = (
-                f"UPDATE comments SET content = '{content_escaped}' "
-                f"WHERE id = {entity.id}"
-            )
-            cursor.execute(query)
+            query = "UPDATE comments SET content = ? WHERE id = ?"
+            cursor.execute(query, (entity.content, entity.id))
             conn.commit()
 
         conn.close()
@@ -123,15 +113,15 @@ class MariaDBCommentRepository(ICommentRepository):
 
     def delete(self, entity_id: int) -> bool:
         """
-        Delete a comment by primary key ID.
+        Delete a comment by primary key ID using ? parameterization.
         
         :param entity_id: Comment primary key
         :return: True if deleted, False otherwise
         """
         conn = self._db.get_connection()
         cursor = conn.cursor()
-        query = f"DELETE FROM comments WHERE id = {entity_id}"
-        cursor.execute(query)
+        query = "DELETE FROM comments WHERE id = ?"
+        cursor.execute(query, (entity_id,))
         conn.commit()
         deleted = cursor.rowcount > 0
         conn.close()

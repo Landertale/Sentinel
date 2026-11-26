@@ -4,11 +4,55 @@ Coordinates incident lifecycle, comments, searches, link previews, and file atta
 """
 
 import os
+import uuid
+import re
 from typing import List, Optional, Tuple
 from app.repositories.base import IIncidentRepository, ICommentRepository
 from app.models.incident import Incident
 from app.models.comment import Comment
 from app.services.preview_service import PreviewService
+
+
+ALLOWED_EXTENSIONS = {
+    ".txt", ".log", ".pcap", ".pcapng", ".json", ".csv",
+    ".pdf", ".png", ".jpg", ".jpeg", ".gif"
+}
+
+
+def is_path_traversal(val: Optional[str]) -> bool:
+    """Check whether a string contains path traversal characters or attempts."""
+    if not val or not isinstance(val, str):
+        return False
+    lower = val.lower()
+    return (
+        ".." in val
+        or "/" in val
+        or "\\" in val
+        or "\x00" in val
+        or "%2e" in lower
+        or "%2f" in lower
+        or "%5c" in lower
+    )
+
+
+def is_safe_upload(filename: Optional[str]) -> bool:
+    """
+    Validate that an uploaded filename does not attempt path traversal,
+    and its extension is strictly within the allowed whitelist.
+    Everything else falls into an else and is prohibited.
+    """
+    if not filename or not isinstance(filename, str):
+        return False
+    if is_path_traversal(filename):
+        return False
+    base = os.path.basename(filename).strip()
+    if not base or base.startswith("."):
+        return False
+    _, ext = os.path.splitext(base)
+    if ext.lower() in ALLOWED_EXTENSIONS:
+        return True
+    else:
+        return False
 
 
 class IncidentService:
@@ -65,11 +109,16 @@ class IncidentService:
 
         attachment_filename = None
         if attachment_file and hasattr(attachment_file, "filename") and attachment_file.filename:
-            raw_filename = os.path.basename(attachment_file.filename)
+            raw_filename = attachment_file.filename
+            if not is_safe_upload(raw_filename):
+                raise ValueError("An error occurred.")
+            
             os.makedirs(upload_folder, exist_ok=True)
-            destination = os.path.join(upload_folder, raw_filename)
+            _, ext = os.path.splitext(os.path.basename(raw_filename))
+            random_filename = f"{uuid.uuid4().hex}{ext.lower()}"
+            destination = os.path.join(upload_folder, random_filename)
             attachment_file.save(destination)
-            attachment_filename = raw_filename
+            attachment_filename = random_filename
 
         incident = Incident(
             title=title,

@@ -34,9 +34,8 @@ class MariaDBUserRepository(IUserRepository):
         conn = self._db.get_connection()
         cursor = conn.cursor()
         
-        # Raw query execution
-        query = f"SELECT id, username, password, role FROM users WHERE id = {entity_id}"
-        cursor.execute(query)
+        query = "SELECT id, username, password, role FROM users WHERE id = ?"
+        cursor.execute(query, (entity_id,))
         row = cursor.fetchone()
         conn.close()
 
@@ -53,18 +52,14 @@ class MariaDBUserRepository(IUserRepository):
         """
         Fetch a user by exact username.
         
-        NOTE (R19 Shortcut): String-built raw SQL query without parameterization.
-        This intentionally trusts input and demonstrates SQL injection exposure.
-        
         :param username: Target username string
         :return: Domain User instance or None
         """
         conn = self._db.get_connection()
         cursor = conn.cursor()
         
-        # Directly string-interpolated query (intentional shortcut)
-        query = f"SELECT id, username, password, role FROM users WHERE username = '{username}'"
-        cursor.execute(query)
+        query = "SELECT id, username, password, role FROM users WHERE username = ?"
+        cursor.execute(query, (username,))
         row = cursor.fetchone()
         conn.close()
 
@@ -110,8 +105,11 @@ class MariaDBUserRepository(IUserRepository):
             return []
         conn = self._db.get_connection()
         cursor = conn.cursor()
-        placeholders = ", ".join([f"'{r}'" for r in roles])
-        cursor.execute(f"SELECT id, username, password, role FROM users WHERE role IN ({placeholders}) ORDER BY username ASC")
+        placeholders = ", ".join(["?"] * len(roles))
+        cursor.execute(
+            f"SELECT id, username, password, role FROM users WHERE role IN ({placeholders}) ORDER BY username ASC",
+            tuple(roles)
+        )
         rows = cursor.fetchall()
         conn.close()
 
@@ -127,10 +125,7 @@ class MariaDBUserRepository(IUserRepository):
 
     def save(self, entity: User) -> User:
         """
-        Persist a new or existing User entity.
-        
-        NOTE (R19 Shortcut): Stores passwords directly in plain text and executes
-        raw SQL query string without escaping or sanitizing inputs.
+        Persist a new or existing User entity using ? parameterization.
         
         :param entity: Domain User entity to save
         :return: User entity with assigned ID
@@ -139,22 +134,13 @@ class MariaDBUserRepository(IUserRepository):
         cursor = conn.cursor()
 
         if entity.id is None:
-            # Insert new user with plain text password
-            query = (
-                f"INSERT INTO users (username, password, role) "
-                f"VALUES ('{entity.username}', '{entity.password}', '{entity.role}')"
-            )
-            cursor.execute(query)
+            query = "INSERT INTO users (username, password, role) VALUES (?, ?, ?)"
+            cursor.execute(query, (entity.username, entity.password, entity.role))
             conn.commit()
             entity.id = cursor.lastrowid
         else:
-            # Update existing user
-            query = (
-                f"UPDATE users SET username = '{entity.username}', "
-                f"password = '{entity.password}', role = '{entity.role}' "
-                f"WHERE id = {entity.id}"
-            )
-            cursor.execute(query)
+            query = "UPDATE users SET username = ?, password = ?, role = ? WHERE id = ?"
+            cursor.execute(query, (entity.username, entity.password, entity.role, entity.id))
             conn.commit()
 
         conn.close()
@@ -162,15 +148,15 @@ class MariaDBUserRepository(IUserRepository):
 
     def delete(self, entity_id: int) -> bool:
         """
-        Delete a user record by primary key.
+        Delete a user record by primary key using ? parameterization.
         
         :param entity_id: Target user ID
         :return: True if record was deleted, False otherwise
         """
         conn = self._db.get_connection()
         cursor = conn.cursor()
-        query = f"DELETE FROM users WHERE id = {entity_id}"
-        cursor.execute(query)
+        query = "DELETE FROM users WHERE id = ?"
+        cursor.execute(query, (entity_id,))
         conn.commit()
         deleted = cursor.rowcount > 0
         conn.close()

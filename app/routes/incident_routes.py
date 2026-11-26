@@ -18,6 +18,7 @@ from flask import (
     send_from_directory,
     abort
 )
+from app.services.incident_service import is_path_traversal, is_safe_upload
 
 incident_bp = Blueprint("incidents", __name__)
 
@@ -101,6 +102,12 @@ def create_incident():
         elif status != "Assigned to":
             assigned_to = None
 
+        # File injection & path traversal validation
+        if attachment_file and hasattr(attachment_file, "filename") and attachment_file.filename:
+            if not is_safe_upload(attachment_file.filename):
+                flash("An error occurred.", "danger")
+                return render_template("incidents/create.html", analysts=analysts)
+
         if not title:
             flash("Incident title is required.", "danger")
             return render_template("incidents/create.html", analysts=analysts)
@@ -108,17 +115,21 @@ def create_incident():
         incident_service = current_app.incident_service
         upload_folder = current_app.config.get("UPLOAD_FOLDER", "app/static/uploads")
 
-        incident = incident_service.create_incident(
-            title=title,
-            description=description,
-            severity=severity,
-            created_by=session.get("username", "Unknown"),
-            source_url=source_url if source_url else None,
-            attachment_file=attachment_file,
-            upload_folder=upload_folder,
-            status=status,
-            assigned_to=assigned_to
-        )
+        try:
+            incident = incident_service.create_incident(
+                title=title,
+                description=description,
+                severity=severity,
+                created_by=session.get("username", "Unknown"),
+                source_url=source_url if source_url else None,
+                attachment_file=attachment_file,
+                upload_folder=upload_folder,
+                status=status,
+                assigned_to=assigned_to
+            )
+        except Exception:
+            flash("An error occurred.", "danger")
+            return render_template("incidents/create.html", analysts=analysts)
 
         flash(f"Incident #{incident.id} created successfully.", "success")
         return redirect(url_for("incidents.detail_incident", incident_id=incident.id))
@@ -276,9 +287,19 @@ def download_attachment(filename: str):
     """
     Serve uploaded incident attachment files.
     Enforces authorization check for employees (IDOR protection).
+    Protects against path traversal attacks.
     """
     if not is_authenticated():
         return redirect(url_for("auth.login"))
+
+    # Path Traversal Protection
+    if is_path_traversal(filename):
+        abort(404)
+
+    upload_folder = os.path.abspath(current_app.config.get("UPLOAD_FOLDER", "app/static/uploads"))
+    target_path = os.path.abspath(os.path.join(upload_folder, filename))
+    if not target_path.startswith(upload_folder + os.sep) or not os.path.isfile(target_path):
+        abort(404)
 
     # IDOR Protection: If employee, verify the file belongs to an incident they created
     if session.get("role") == "employee":
