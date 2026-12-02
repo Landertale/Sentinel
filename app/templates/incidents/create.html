@@ -78,12 +78,12 @@
         </small>
       </div>
 
-      <!-- Feature 3: File Attachment Upload -->
+      <!-- Feature 3 / Phase 3a R3: Multiple File Attachment Upload -->
       <div class="form-group">
-        <label for="attachment">Artifact Attachment (Optional File / PCAP / Log)</label>
-        <input type="file" id="attachment" name="attachment" style="background: transparent; border: 1px dashed var(--border-color); padding: 0.85rem;">
+        <label for="attachments">Artifact Attachments (Optional — Multiple Files Allowed)</label>
+        <input type="file" id="attachments" name="attachments" multiple style="background: transparent; border: 1px dashed var(--border-color); padding: 0.85rem;">
         <small style="color: var(--text-muted); display: block; margin-top: 0.25rem; font-size: 0.8rem;">
-          NOTE (R19 Shortcut): Unvalidated file upload saved directly to disk.
+          Allowed types: text/logs (.txt, .log, .json, .csv), PDF, PNG/JPEG/GIF images, PCAP/PCAPNG. Max 5 MB per file.
         </small>
       </div>
 

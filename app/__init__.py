@@ -11,7 +11,8 @@ from app.repositories import (
     DatabaseConnection,
     MariaDBUserRepository,
     MariaDBIncidentRepository,
-    MariaDBCommentRepository
+    MariaDBCommentRepository,
+    MariaDBAttachmentRepository
 )
 from app.services import (
     AuthService,
@@ -32,20 +33,21 @@ def create_app(test_config: dict = None) -> Flask:
 
     # Base workspace directory
     base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    default_upload_dir = os.path.join(base_dir, "app", "static", "uploads")
+    default_upload_dir = os.path.join(base_dir, "instance", "uploads")
 
     # Default application configuration
     # NOTE (R19 Shortcut): Hardcoded weak SECRET_KEY, no secure session cookie flags
     app.config.from_mapping(
         SECRET_KEY="sentinel-insecure-prototype-secret-key",
         PERMANENT_SESSION_LIFETIME=timedelta(minutes=10),
+        BCRYPT_ROUNDS=12,
         DB_HOST=os.environ.get("DB_HOST", "127.0.0.1"),
         DB_PORT=int(os.environ.get("DB_PORT", 3306)),
         DB_USER=os.environ.get("DB_USER", "root"),
         DB_PASSWORD=os.environ.get("DB_PASSWORD", "1234"),
         DB_NAME=os.environ.get("DB_NAME", "sentinel"),
         UPLOAD_FOLDER=default_upload_dir,
-        MAX_CONTENT_LENGTH=32 * 1024 * 1024  # 32MB max file size
+        MAX_CONTENT_LENGTH=32 * 1024 * 1024  # 32MB max total request size
     )
 
     if test_config:
@@ -68,13 +70,18 @@ def create_app(test_config: dict = None) -> Flask:
     user_repository = MariaDBUserRepository(db_conn)
     incident_repository = MariaDBIncidentRepository(db_conn)
     comment_repository = MariaDBCommentRepository(db_conn)
+    attachment_repository = MariaDBAttachmentRepository(db_conn)
 
     # 3. Instantiate Services (Business Logic Layer)
     preview_service = PreviewService()
-    auth_service = AuthService(user_repo=user_repository)
+    auth_service = AuthService(
+        user_repo=user_repository,
+        bcrypt_rounds=app.config.get("BCRYPT_ROUNDS", 12)
+    )
     incident_service = IncidentService(
         incident_repo=incident_repository,
         comment_repo=comment_repository,
+        attachment_repo=attachment_repository,
         preview_service=preview_service
     )
 

@@ -126,6 +126,21 @@ class DatabaseConnection:
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
             """)
 
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS attachments (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    incident_id INT NOT NULL,
+                    stored_name VARCHAR(255) NOT NULL,
+                    original_name VARCHAR(255) NOT NULL,
+                    file_size INT NOT NULL,
+                    mime_type VARCHAR(255) NOT NULL,
+                    file_info TEXT,
+                    uploader VARCHAR(100) NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    CONSTRAINT fk_attachments_incident FOREIGN KEY (incident_id) REFERENCES incidents (id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+            """)
+
             conn.commit()
         finally:
             conn.close()

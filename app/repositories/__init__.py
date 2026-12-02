@@ -7,8 +7,10 @@ from app.repositories.base import (
     IBaseRepository,
     IUserRepository,
     IIncidentRepository,
-    ICommentRepository
+    ICommentRepository,
+    IAttachmentRepository
 )
+from app.repositories.attachment_repository import MariaDBAttachmentRepository
 from app.repositories.user_repository import (
     MariaDBUserRepository,
     UserRepository,
@@ -31,9 +33,11 @@ __all__ = [
     "IUserRepository",
     "IIncidentRepository",
     "ICommentRepository",
+    "IAttachmentRepository",
     "MariaDBUserRepository",
     "MariaDBIncidentRepository",
     "MariaDBCommentRepository",
+    "MariaDBAttachmentRepository",
     "UserRepository",
     "IncidentRepository",
     "CommentRepository",

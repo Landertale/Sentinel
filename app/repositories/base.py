@@ -8,6 +8,7 @@ from typing import Generic, TypeVar, List, Optional
 from app.models.user import User
 from app.models.incident import Incident
 from app.models.comment import Comment
+from app.models.attachment import Attachment
 
 T = TypeVar("T")
 
@@ -85,14 +86,12 @@ class IIncidentRepository(IBaseRepository[Incident]):
         search_term: Optional[str] = None,
         severity: Optional[str] = None,
         status: Optional[str] = None,
-        created_by: Optional[str] = None
+        created_by: Optional[str] = None,
+        sort_by: str = "date",
+        sort_dir: str = "desc"
     ) -> List[Incident]:
         """
-        Search and filter incidents with substring matching and severity criteria.
-        
-        :param search_term: Substring to match in title or description
-        :param severity: Severity filter (e.g. HIGH, CRITICAL)
-        :return: List of filtered Incident entities, ordered by creation date descending
+        Search and filter incidents with substring matching, severity/status filters, and sorting.
         """
         pass
 
@@ -110,4 +109,18 @@ class ICommentRepository(IBaseRepository[Comment]):
         :param incident_id: Incident primary key
         :return: List of Comment entities ordered by timestamp
         """
+        pass
+
+
+class IAttachmentRepository(IBaseRepository[Attachment]):
+    """
+    Repository interface for Attachment entities.
+    """
+
+    @abstractmethod
+    def get_by_incident_id(self, incident_id: int) -> List[Attachment]:
+        pass
+
+    @abstractmethod
+    def get_by_stored_name(self, stored_name: str) -> Optional[Attachment]:
         pass

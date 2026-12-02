@@ -78,29 +78,41 @@ class MariaDBIncidentRepository(IIncidentRepository):
 
         return [self._row_to_incident(row) for row in rows]
 
+    SORT_COLUMNS = {
+        "date": "created_at",
+        "severity": "CASE severity WHEN 'LOW' THEN 1 WHEN 'MEDIUM' THEN 2 WHEN 'HIGH' THEN 3 WHEN 'CRITICAL' THEN 4 ELSE 5 END",
+        "title": "title"
+    }
+    SORT_DIRECTIONS = {
+        "asc": "ASC",
+        "desc": "DESC"
+    }
+
     def search_and_filter(
         self,
         search_term: Optional[str] = None,
         severity: Optional[str] = None,
         status: Optional[str] = None,
-        created_by: Optional[str] = None
+        created_by: Optional[str] = None,
+        sort_by: str = "date",
+        sort_dir: str = "desc"
     ) -> List[Incident]:
         """
-        Search and filter incidents by substring match, severity, status, and creator.
-        Uses ? parameterized queries to prevent SQL injection.
-        
-        :param search_term: Substring to search across title and description
-        :param severity: Severity level string (e.g. LOW, MEDIUM, HIGH, CRITICAL)
-        :param status: Status string (e.g. 'New', 'Assigned to', 'Resolved')
-        :param created_by: Filter by creator username (used for employee role restriction)
-        :return: Filtered list of Incident entities sorted with most recent first
+        Search and filter incidents by substring match, severity, status, and creator,
+        with allowlisted sorting. Uses ? parameterized queries to prevent SQL injection.
         """
         conditions = []
         params = []
         
         if search_term and search_term.strip():
-            conditions.append("(title LIKE ? OR description LIKE ?)")
-            term = f"%{search_term.strip()}%"
+            escaped = (
+                search_term.strip()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            conditions.append("(title LIKE ? ESCAPE '\\\\' OR description LIKE ? ESCAPE '\\\\')")
+            term = f"%{escaped}%"
             params.extend([term, term])
 
         if severity and severity.strip() and severity.upper() != "ALL":
@@ -115,11 +127,16 @@ class MariaDBIncidentRepository(IIncidentRepository):
             conditions.append("created_by = ?")
             params.append(created_by.strip())
 
+        sort_key = (sort_by or "date").lower().strip()
+        dir_key = (sort_dir or "desc").lower().strip()
+        order_expr = self.SORT_COLUMNS.get(sort_key, self.SORT_COLUMNS["date"])
+        order_dir = self.SORT_DIRECTIONS.get(dir_key, "DESC")
+
         query = "SELECT * FROM incidents"
         if conditions:
             query += " WHERE " + " AND ".join(conditions)
 
-        query += " ORDER BY created_at DESC, id DESC"
+        query += f" ORDER BY {order_expr} {order_dir}, id DESC"
 
         conn = self._db.get_connection()
         cursor = conn.cursor()

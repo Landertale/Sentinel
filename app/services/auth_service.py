@@ -16,13 +16,15 @@ class AuthService:
     Passwords are encrypted and verified using bcrypt.
     """
 
-    def __init__(self, user_repo: IUserRepository):
+    def __init__(self, user_repo: IUserRepository, bcrypt_rounds: int = 12):
         """
         Initialize AuthService.
         
         :param user_repo: Concrete implementation of IUserRepository
+        :param bcrypt_rounds: Cost factor for bcrypt password hashing (default 12)
         """
         self._user_repo = user_repo
+        self._bcrypt_rounds = bcrypt_rounds
 
     def hash_password(self, password: str) -> str:
         """
@@ -31,7 +33,7 @@ class AuthService:
         :param password: Raw plain text password
         :return: Bcrypt hash string
         """
-        salt = bcrypt.gensalt()
+        salt = bcrypt.gensalt(rounds=self._bcrypt_rounds)
         return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")
 
     def verify_password(self, password: str, hashed_password: str) -> bool:
