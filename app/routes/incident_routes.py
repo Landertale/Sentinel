@@ -105,7 +105,7 @@ def create_incident():
         # File injection & path traversal validation
         if attachment_file and hasattr(attachment_file, "filename") and attachment_file.filename:
             if not is_safe_upload(attachment_file.filename):
-                flash("An error occurred.", "danger")
+                flash("Unsupported file type.", "danger")
                 return render_template("incidents/create.html", analysts=analysts)
 
         if not title:
